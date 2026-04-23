@@ -1,0 +1,102 @@
+agent:
+  accumulate_datasets: true
+  llama_cpp_base_url: http://localhost:8080
+  # Either llama_cpp or claude_code.
+  llm_provider: llama_cpp
+  max_iterations: 10
+  # For using a logged in claude, "claude-sonnet-4-6". Otherwise any
+  # model supported by llama locally, e.g. unsloth/DeepSeek-R1-Distill-Qwen-32B-GGUF
+  # or unsloth/GLM-4.7-Flash-GGUF:UD-Q4_K_XL
+  model: unsloth/GLM-4.7-Flash-GGUF:UD-Q4_K_XL
+  # real_train_dir: ""
+  # real_val_dir: ""
+  target_metric_name: mAP50_95
+  target_metric_value: 0.5
+  # 'detection' or 'mot'
+  task: detection
+  tunable:
+    dataset.count_per_image: exactly 2-element list [min, max] controlling how many objects are inpainted per image
+    dataset.placement: '"uniform" | "center_biased" | "edge_avoid"'
+    inpainting.guidance_scale: prompt adherence (5-15)
+    inpainting.negative_prompt: negative text prompt
+    inpainting.objects: list of object descriptions randomly chosen per inpainting call
+    inpainting.prompt_template: positive prompt template; use {object} as placeholder
+    loss.box: YOLOv8 bounding-box regression loss weight
+    loss.cls: YOLOv8 classification loss weight
+    loss.dfl: YOLOv8 distribution focal loss weight
+
+dataset:
+  count_per_image: [1, 2]
+  n_train: 100
+  n_val: 0
+  # uniform | center_biased | edge_avoid
+  # Note that generating near the edges can lead to empty inpainted areas.
+  placement: edge_avoid
+  # Object size in pixels. Bigger sizes have the tendency to
+  # produce bad inpaintings.
+  size_range: [60, 200]
+
+# Only relevant for 'detection' task.
+inpainting:
+  bg_subtraction_threshold: 50
+  fix_color_shift: false
+  guidance_scale: 7.5
+  mask_blur: 15
+  # "stable-diffusion-v1-5/stable-diffusion-inpainting"
+  model: diffusers/stable-diffusion-xl-1.0-inpainting-0.1
+  negative_prompt:
+    multiple objects, scattered debris, partial object, cropped,
+    object touching image border, blurry edges, soft focus,
+    camouflaged, low resolution, sketch, cartoon, 3d render, painting, watermark,
+    empty, no object, background only, blurry, missing, absent, incomplete
+  objects:
+    - a plastic fishing net
+    - a plastic bottle
+    - a piece of a styrofoam block
+  prompt_template:
+    a single {object} floating on ocean water,
+    centered, clearly visible, high detail, isolated object,
+    DSLR photograph, photorealistic, top-down view
+  steps: 20
+
+loss:
+  box: 7.5    # bounding-box regression loss weight
+  cls: 0.5    # classification loss weight
+  dfl: 1.5    # distribution focal loss weight
+
+synthesis:
+  dataset:
+    n_train: 10
+  # Only relevant for 'mot' task.
+  mot:
+    fps: 24.0
+    # The path for the models used by Wan2GP.
+    models_dir: ""
+    prompt:
+      Detailed plastic fishing nets drifting in the ocean, cinematic,
+      high quality, realistic waves, going towards right slowly,
+      following the rhythm of the waves
+    # Use sam_b.pt for better masks (for sam_type "sam"), either FastSAM-s.pt or
+    # FastSAM-x.pt for faster inference (for sam_type "fastsam").
+    sam_model: FastSAM-x.pt
+    # Either "sam" or "fastsam" is supported. FastSAM is much faster,
+    # but SAM can produce better masks at the expense of processing time.
+    sam_type: fastsam
+    # The path for the image to use as the starting frame to condition the
+    # video generation.
+    start_image_path: ""
+    video_resolution: [832, 480]
+    video_length_seconds: 20
+    # The path of the Wan2GP repository.
+    wan2gp_dir: ""
+    # One of the values from here:
+    # https://github.com/deepbeepmeep/mmgp/blob/c34a8f28822d8cf362c0b4807191e5f617b6c798/src/mmgp/__init__.py#L17-L21
+    wan2gp_offload_profile: 1
+
+training:
+  batch: 32
+  epochs: 40
+  imgsz: 1280
+  lr0: 0.01
+  model: yolov8n.pt
+  rect: false
