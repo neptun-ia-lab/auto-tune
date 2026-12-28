@@ -64,19 +64,62 @@ Edit `config.yaml` to control the optimization loop:
 | `inpainting` | `model` | HuggingFace inpainting model ID |
 | `training` | `epochs` / `batch` / `imgsz` | YOLOv8 training hyperparameters |
 
+### Detection with real images
+
+Set these keys in the existing `agent` section of `config.yaml`. Keep your LLM backend settings in the same section.
+
+```yaml
+agent:
+  task: detection
+  real_train_dir: data/real_detection
+  real_val_dir: data/real_detection
+```
+
+Use the dataset root for both keys when the same export contains both splits.
+The training tool expects `train/images` and `val/images` with matching YOLO
+labels under `train/labels` and `val/labels`. If your export uses
+`valid/`, rename it to `val/` and update the YAML paths accordingly.
+
+For evaluation, place a `data.yaml` in the directory specified by `real_val_dir`.
+For example, for a single-class dataset, use the following in
+`data/real_detection/data.yaml`, replacing `path` with the absolute dataset path:
+
+```yaml
+path: /absolute/path/to/data/real_detection
+train: train/images
+val: val/images
+names: {0: object}
+```
+
+Set `n_val: 0` in the `dataset` section to generate synthetic images for training only.
+
+With `real_train_dir` set, the first iteration trains on the real dataset.
+Later iterations can merge generated images into the training split, while
+`real_val_dir` fixes the evaluation dataset.
+
 ## Running
 
-```bash
-uv run orchestrator.py --config config.yaml |& tee experiment/test.log
-```
-
-To resume from a specific run index (e.g. after a crash):
+In Bash, choose a new output directory for each run. The orchestrator creates
+it. Save stdout and stderr in a separate log file:
 
 ```bash
-uv run orchestrator.py --config config.yaml --run-id-start 3
+run_dir=experiment/detection-run
+mkdir -p experiment
+set -o pipefail
+uv run orchestrator.py --config config.yaml --out-dir "$run_dir" 2>&1 | tee "${run_dir}.log"
 ```
 
-Logs and checkpoints for each iteration are written to `experiment/`.
+To resume in the same shell, copy the ID from a line containing `ckpt id:`
+in the log and replace `<checkpoint-id>` below. Reuse the original config
+and output directory, which contains `checkpoints.db`. In a new shell,
+set `run_dir` to the original directory first:
+
+```bash
+uv run orchestrator.py --config config.yaml --out-dir "$run_dir" \
+  --resume-checkpoint "<checkpoint-id>" 2>&1 | tee -a "${run_dir}.log"
+```
+
+Per-iteration logs and checkpoints are stored under the run directory.
 
 ## Citation
 
